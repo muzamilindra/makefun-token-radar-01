@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Token Radar — pre-token protocols ranked by implied value</title>
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <header class="masthead">
+      <div class="brand">
+        <span class="mark" aria-hidden="true"></span>
+        <div>
+          <h1>Token Radar</h1>
+          <p class="tagline">Protocols that record no token, ranked by what the market already pays for their peers.</p>
+        </div>
+      </div>
+      <dl class="meta" id="meta"></dl>
+    </header>
+
+    <section class="strip" id="strip" aria-label="Board summary"></section>
+
+    <main class="workspace">
+      <section class="board" aria-label="Ranked board">
+        <div class="toolbar">
+          <label class="search">
+            <span>Search</span>
+            <input id="q" type="search" placeholder="protocol, slug or category" autocomplete="off" />
+          </label>
+          <label>
+            <span>Category</span>
+            <select id="category"></select>
+          </label>
+          <label>
+            <span>Chain</span>
+            <select id="chain"></select>
+          </label>
+          <label class="toggle">
+            <input id="watch" type="checkbox" />
+            <span>Watchlist only</span>
+          </label>
+          <p class="count" id="count"></p>
+        </div>
+
+        <div class="tablewrap">
+          <table id="table">
+            <thead>
+              <tr>
+                <th class="num sortable" data-key="rank">#</th>
+                <th class="sortable" data-key="name">Protocol</th>
+                <th>Category</th>
+                <th>Chain</th>
+                <th class="num sortable" data-key="tvl">TVL</th>
+                <th class="num sortable" data-key="growth">7d</th>
+                <th class="num sortable" data-key="multiple">Peer ×</th>
+                <th class="num sortable" data-key="value">Implied value</th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+          <p class="empty" id="empty" hidden>No protocol matches these filters. Clear the search or pick another category.</p>
+        </div>
+      </section>
+
+      <aside class="detail" id="detail" aria-live="polite"></aside>
+    </main>
+
+    <section class="method">
+      <h2>How a value is implied</h2>
+      <p id="method-line"></p>
+      <div class="formula">
+        <code>implied = TVL × peer_multiple(category) × maturity(age) × momentum(7-day change)</code>
+      </div>
+      <ul class="notes">
+        <li><strong>peer multiple</strong> is the median market cap over TVL of the trading protocols in the same category, each ratio clamped to 0.01–10× so a legacy pool whose market cap is attributed elsewhere cannot set the category; the snapshot-wide median stands in when a category has fewer than three trading peers.</li>
+        <li><strong>maturity</strong> rises with the time a protocol has been tracked with no token: 0.55 at listing to 1.0 at four years.</li>
+        <li><strong>momentum</strong> is the seven-day TVL change, clamped to −50%…+150% and weighted 0.40.</li>
+        <li>“Records no token” is DefiLlama's record, not proof: a protocol may hold a token its record does not carry. Every value here is the entry's own claim, not advice and not a promise of a launch.</li>
+      </ul>
+      <h2>What already trades</h2>
+      <p class="sub">The forty largest protocols whose token trades in this snapshot, and the multiple the board borrows from them.</p>
+      <div class="peers" id="peers"></div>
+    </section>
+
+    <footer>
+      <p id="foot"></p>
+    </footer>
+
+    <script src="../data.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

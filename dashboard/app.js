@@ -1,0 +1,253 @@
+// Token Radar — the page's behaviour: filter, sort, and a detail rail for one protocol.
+// No framework and no network: everything comes from window.RADAR, written beside this page.
+(function () {
+  'use strict';
+
+  var R = window.RADAR;
+  if (!R || !Array.isArray(R.rows)) {
+    document.body.innerHTML = '<p style="padding:40px">data.js did not load: run main.ts to write it beside dashboard/.</p>';
+    return;
+  }
+
+  var params = new URLSearchParams(location.search);
+  var state = {
+    q: params.get('q') || '',
+    category: params.get('category') || '',
+    chain: params.get('chain') || '',
+    watch: params.get('watch') === '1',
+    sort: params.get('sort') || 'value',
+    dirDefault: null,
+    dir: params.get('dir') === 'asc' ? 1 : -1,
+    slug: params.get('slug') || (R.rows[0] ? R.rows[0].slug : ''),
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function usd(v) {
+    if (v >= 1e12) return '$' + (v / 1e12).toFixed(1) + 'T';
+    if (v >= 1e9) return '$' + (v / 1e9).toFixed(1) + 'B';
+    if (v >= 1e6) return '$' + (v / 1e6).toFixed(v >= 1e8 ? 0 : 1) + 'M';
+    return '$' + Math.round(v / 1000) + 'k';
+  }
+
+  function pct(v) {
+    if (v === null || v === undefined) return '<span class="flat">—</span>';
+    var cls = v > 0.05 ? 'up' : v < -0.05 ? 'down' : 'flat';
+    return '<span class="' + cls + '">' + (v > 0 ? '+' : '') + v.toFixed(1) + '%</span>';
+  }
+
+  function age(days) {
+    if (days >= 730) return (days / 365).toFixed(1) + ' yr';
+    if (days >= 60) return Math.round(days / 30) + ' mo';
+    return Math.round(days) + ' d';
+  }
+
+  // ---- header numbers ----
+  $('meta').innerHTML =
+    '<dt>snapshot</dt><dd>' + esc(R.as_of) + '</dd>' +
+    '<dt>watchlist floor</dt><dd>' + usd(R.floor_usd) + '</dd>' +
+    '<dt>model</dt><dd>' + esc(R.model_version) + '</dd>';
+
+  var medianPeer = R.stats.median_multiple;
+  $('strip').innerHTML =
+    '<div class="stat"><b>' + R.stats.pretoken + '</b><span>protocols with no token recorded</span></div>' +
+    '<div class="stat"><b>' + R.stats.watchlist + '</b><span>on the watchlist, all covered</span></div>' +
+    '<div class="stat"><b>' + usd(R.stats.top_value) + '</b><span>highest implied value</span></div>' +
+    '<div class="stat"><b>' + medianPeer.toFixed(2) + '×</b><span>market-wide market cap / TVL</span></div>';
+
+  // ---- filters ----
+  var categories = {};
+  var chains = {};
+  R.rows.forEach(function (r) {
+    categories[r.category || 'Uncategorised'] = (categories[r.category || 'Uncategorised'] || 0) + 1;
+    r.chains.forEach(function (c) { chains[c] = (chains[c] || 0) + 1; });
+  });
+
+  var categorySelect = $('category');
+  categorySelect.innerHTML = '<option value="">All categories</option>' +
+    Object.keys(categories).sort(function (a, b) { return categories[b] - categories[a]; })
+      .map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + ' (' + categories[c] + ')</option>'; }).join('');
+  var chainSelect = $('chain');
+  chainSelect.innerHTML = '<option value="">All chains</option>' +
+    Object.keys(chains).sort(function (a, b) { return chains[b] - chains[a]; })
+      .map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + ' (' + chains[c] + ')</option>'; }).join('');
+
+  $('q').value = state.q;
+  categorySelect.value = state.category;
+  chainSelect.value = state.chain;
+  $('watch').checked = state.watch;
+
+  function visible() {
+    var q = state.q.trim().toLowerCase();
+    var list = R.rows.filter(function (r) {
+      if (state.watch && !r.model.watchlist) return false;
+      if (state.category && (r.category || 'Uncategorised') !== state.category) return false;
+      if (state.chain && r.chains.indexOf(state.chain) === -1) return false;
+      if (q) {
+        var hay = (r.name + ' ' + r.slug + ' ' + (r.category || '') + ' ' + r.chains.join(' ')).toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+    var key = state.sort;
+    var dir = state.dir;
+    list.sort(function (a, b) {
+      var d;
+      if (key === 'rank') d = a.rank - b.rank;
+      else if (key === 'name') d = a.name.localeCompare(b.name);
+      else if (key === 'tvl') d = a.tvl_usd - b.tvl_usd;
+      else if (key === 'growth') d = (a.change_7d || 0) - (b.change_7d || 0);
+      else if (key === 'multiple') d = a.model.peer_multiple - b.model.peer_multiple;
+      else d = a.implied_value_usd - b.implied_value_usd;
+      return dir * d;
+    });
+    return list;
+  }
+
+  // ---- table ----
+  function renderTable() {
+    var list = visible();
+    $('count').textContent = list.length + ' of ' + R.rows.length + ' rows';
+    $('empty').hidden = list.length > 0;
+    var html = list.map(function (r) {
+      var selected = r.slug === state.slug ? ' class="selected"' : '';
+      var chip = r.model.watchlist ? '<span class="chip watch">watchlist</span>' : '';
+      return '<tr' + selected + ' data-slug="' + esc(r.slug) + '">' +
+        '<td class="num">' + r.rank + '</td>' +
+        '<td><span class="name">' + esc(r.name) + '</span><span class="slug">' + esc(r.slug) + ' ' + chip + '</span></td>' +
+        '<td><span class="chip">' + esc(r.category || '—') + '</span></td>' +
+        '<td>' + esc(r.chains[0] || '—') + (r.chains.length > 1 ? ' <span class="chip">+' + (r.chains.length - 1) + '</span>' : '') + '</td>' +
+        '<td class="num">' + usd(r.tvl_usd) + '</td>' +
+        '<td class="num">' + pct(r.change_7d) + '</td>' +
+        '<td class="num">' + r.model.peer_multiple.toFixed(2) + '×</td>' +
+        '<td class="num value">' + usd(r.implied_value_usd) + '</td>' +
+        '</tr>';
+    }).join('');
+    $('rows').innerHTML = html;
+    // A filter that hides the selected protocol moves the rail to the first row still on screen.
+    if (list.length > 0 && !list.some(function (r) { return r.slug === state.slug; })) {
+      state.slug = list[0].slug;
+      renderDetail();
+      var first = document.querySelector('tr[data-slug="' + state.slug.replace(/"/g, '') + '"]');
+      if (first) first.className = 'selected';
+    }
+  }
+
+  $('rows').addEventListener('click', function (event) {
+    var tr = event.target.closest('tr[data-slug]');
+    if (!tr) return;
+    select(tr.getAttribute('data-slug'));
+  });
+
+  function find(slug) {
+    for (var i = 0; i < R.rows.length; i++) if (R.rows[i].slug === slug) return R.rows[i];
+    return null;
+  }
+
+  function select(slug) {
+    state.slug = slug;
+    renderTable();
+    renderDetail();
+    var url = new URLSearchParams({
+      q: state.q, category: state.category, chain: state.chain,
+      watch: state.watch ? '1' : '0', sort: state.sort, dir: state.dir === 1 ? 'asc' : 'desc', slug: slug,
+    });
+    try { history.replaceState(null, '', '?' + url.toString()); } catch (e) { /* file:// in some browsers */ }
+  }
+
+  // ---- detail rail ----
+  function renderDetail() {
+    var r = find(state.slug) || R.rows[0];
+    if (!r) { $('detail').innerHTML = '<p class="hint">No protocol selected.</p>'; return; }
+    var peerLine = r.model.peers > 0
+      ? r.model.peers + ' trading ' + (r.category || 'protocol') + ' peers'
+      : 'the snapshot-wide ratio (too few trading peers in this category)';
+    var steps = r.farm_steps.map(function (step, i) {
+      var cost = Array.isArray(r.farm_costs) && r.farm_costs[i] ? r.farm_costs[i] : null;
+      return '<li>' + esc(step) + (cost ? '<span class="costs">' + esc(cost) + '</span>' : '') + '</li>';
+    }).join('');
+    $('detail').innerHTML =
+      '<p class="eyebrow">rank ' + r.rank + ' of ' + R.rows.length + (r.model.watchlist ? ' · watchlist' : '') + '</p>' +
+      '<h3>' + esc(r.name) + '</h3>' +
+      '<p class="sub">' + esc(r.slug) + ' · ' + esc(r.category || 'no category') + '</p>' +
+      '<div class="chains">' + r.chains.slice(0, 5).map(function (ch) { return '<span>' + esc(ch) + '</span>'; }).join('') +
+      (r.chains.length > 5 ? '<span>+' + (r.chains.length - 5) + ' more</span>' : '') + '</div>' +
+      '<dl class="facts">' +
+      '<div><dt>Implied value</dt><dd class="value">' + usd(r.implied_value_usd) + '</dd></div>' +
+      '<div><dt>TVL</dt><dd>' + usd(r.tvl_usd) + '</dd></div>' +
+      '<div><dt>7-day TVL</dt><dd>' + pct(r.change_7d) + '</dd></div>' +
+      '<div><dt>No token for</dt><dd>' + age(r.age_days) + '</dd></div>' +
+      '</dl>' +
+      '<div class="breakdown">' +
+      'TVL <b>' + usd(r.tvl_usd) + '</b><br>' +
+      '× peer multiple <b>' + r.model.peer_multiple.toFixed(2) + '×</b> (' + esc(peerLine) + ')<br>' +
+      '× maturity <b>' + r.model.maturity.toFixed(2) + '</b> (age ' + Math.round(r.age_days) + ' days)<br>' +
+      '× momentum <b>' + r.model.momentum.toFixed(2) + '</b> (7-day ' + (r.change_7d === null ? 'unreported' : r.change_7d.toFixed(1) + '%') + ')<br>' +
+      '= <b>' + usd(r.implied_value_usd) + '</b> implied'
+      + '</div>' +
+      '<h2 style="margin-top:4px">Farm plan</h2>' +
+      '<ol class="plan">' + steps + '</ol>' +
+      '<p class="hint">Records no token: DefiLlama lists no symbol and no market cap for it. That is a record, not proof, and no plan below promises a launch or a reward.</p>';
+  }
+
+  // ---- controls ----
+  if (!params.get('dir')) state.dir = state.sort === 'rank' || state.sort === 'name' ? 1 : -1;
+
+  var timer = null;
+  $('q').addEventListener('input', function (e) {
+    clearTimeout(timer);
+    var value = e.target.value;
+    timer = setTimeout(function () { state.q = value; state.slug = state.slug; renderTable(); }, 90);
+  });
+  categorySelect.addEventListener('change', function (e) { state.category = e.target.value; renderTable(); });
+  chainSelect.addEventListener('change', function (e) { state.chain = e.target.value; renderTable(); });
+  $('watch').addEventListener('change', function (e) { state.watch = e.target.checked; renderTable(); });
+  var heads = document.querySelectorAll('th.sortable');
+  function paintSort() {
+    heads.forEach(function (th) {
+      var mark = th.querySelector('.arrow');
+      if (!mark) { mark = document.createElement('span'); mark.className = 'arrow'; th.appendChild(mark); }
+      mark.textContent = th.getAttribute('data-key') === state.sort ? (state.dir === 1 ? ' ▲' : ' ▼') : '';
+    });
+  }
+  heads.forEach(function (th) {
+    th.addEventListener('click', function () {
+      var key = th.getAttribute('data-key');
+      if (state.sort === key) state.dir = -state.dir;
+      else { state.sort = key; state.dir = key === 'rank' || key === 'name' ? 1 : -1; }
+      renderTable();
+      paintSort();
+    });
+  });
+  paintSort();
+
+  // ---- method + peers ----
+  var c = R.constants;
+  $('method-line').textContent =
+    'Each row multiplies the protocol’s own TVL by the multiple its category peers already trade at, ' +
+    'then by a maturity factor (0.55 at listing to 1.0 at ' + Math.round(c.maturity_span_days / 365) + ' years with no token) ' +
+    'and a momentum factor from the seven-day change, clamped to ' + c.growth_floor + '%…+' + c.growth_cap + '% and weighted ' + c.momentum_weight + '. ' +
+    'The watchlist of ' + R.stats.watchlist + ' protocols is a floor, never a ceiling: the board ranks all ' + R.stats.pretoken + ' protocols that record no token.';
+
+  $('peers').innerHTML = R.live.slice(0, 24).map(function (p) {
+    return '<span class="peer"><b>' + esc(p.name) + '</b><span>' + p.multiple.toFixed(2) + '×</span>' + usd(p.mcap_usd) + ' mcap</span>';
+  }).join('');
+
+  $('foot').textContent =
+    'Data: ' + R.source + '. Snapshot ' + R.as_of + '. Values are the entry’s own claim, computed from this snapshot alone, and not investment advice.';
+
+  renderTable();
+  renderDetail();
+
+  // A screenshot view can ask for one protocol or one filter in the URL, so the three captures are reproducible.
+  if (params.get('focus') === 'detail') {
+    var target = find(state.slug);
+    if (target) { select(target.slug); }
+  }
+})();

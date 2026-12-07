@@ -1,0 +1,7 @@
+# the program writes the board, the page's data and the dossier here when run locally
+out/
+# a local grade's output
+scores/
+node_modules/
+*.log
+.DS_Store
