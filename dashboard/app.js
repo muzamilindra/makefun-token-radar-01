@@ -3,7 +3,6 @@
 (function () {
   'use strict';
 
-  window.addEventListener('error', function (ev) { document.title = 'JSERR ' + ev.message; });
   var R = window.RADAR;
   if (!R || !Array.isArray(R.rows)) {
     document.body.innerHTML = '<p style="padding:40px">data.js did not load: run main.ts to write it beside dashboard/.</p>';
