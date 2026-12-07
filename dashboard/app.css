@@ -86,6 +86,18 @@ h2 { font-size: 17px; font-weight: 600; margin-top: 28px; }
 }
 .stat span { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; }
 
+/* ---- value map ---- */
+.mapwrap { padding: 12px 24px 4px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.maphead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.maphead h2 { margin: 0; font-size: 11px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--dim); font-weight: 600; }
+.maphead p { margin: 0; font-size: 11px; color: var(--dim); }
+#map { width: 100%; display: block; }
+#map .grid { stroke: rgba(29, 43, 54, 0.9); stroke-width: 1; }
+#map .tick { fill: var(--dim); font-family: var(--mono); font-size: 9px; }
+#map .dot { fill: #3d5b6b; }
+#map .dot.watch { fill: var(--signal); }
+#map .dot.top { fill: var(--amber); }
+
 /* ---- workspace ---- */
 .workspace {
   display: grid;

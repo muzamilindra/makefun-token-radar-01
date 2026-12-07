@@ -96,6 +96,7 @@ export interface BoardRow {
   age_days: number;
   implied_value_usd: number;
   farm_steps: string[];
+  farm_costs: string[];
   model: {
     peer_multiple: number;
     peers: number;
@@ -271,6 +272,7 @@ export function scoreProtocol(
     age_days: age,
     implied_value_usd: implied,
     farm_steps: farmPlan(p, snapshot, age),
+    farm_costs: farmCosts(p),
     model: { peer_multiple: round4(peer.multiple), peers: peer.peers, maturity: round4(maturity), momentum: round4(momentum), watchlist: watchlist.has(p.slug) },
   };
 }
@@ -283,6 +285,19 @@ function usd(value: number): string {
   if (value >= 1_000_000_000) return `$${(value / 1_000_000_000).toFixed(1)}B`;
   if (value >= 1_000_000) return `$${(value / 1_000_000).toFixed(0)}M`;
   return `$${Math.round(value / 1000)}k`;
+}
+
+/** The cost and duration that go with each farm step, shown under it on the page. */
+export function farmCosts(p: SnapshotProtocol): string[] {
+  const size = p.tvl_usd >= 500_000_000 ? '5,000 to 20,000 USD' : p.tvl_usd >= 100_000_000 ? '2,000 to 5,000 USD' : '500 to 2,000 USD';
+  return [
+    'cost: none, 10 minutes',
+    `cost: ${size} of capital, 5 to 15 USD gas, 15 minutes`,
+    'cost: opportunity cost of the capital, 10 minutes a week',
+    'cost: none, 5 minutes a week',
+    'cost: none, 10 minutes a week',
+    'cost: none, 5 minutes once',
+  ];
 }
 
 /** Farm steps stay concrete: a starting position, the venue, a cost and a duration. */

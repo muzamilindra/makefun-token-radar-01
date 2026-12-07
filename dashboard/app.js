@@ -3,6 +3,7 @@
 (function () {
   'use strict';
 
+  window.addEventListener('error', function (ev) { document.title = 'JSERR ' + ev.message; });
   var R = window.RADAR;
   if (!R || !Array.isArray(R.rows)) {
     document.body.innerHTML = '<p style="padding:40px">data.js did not load: run main.ts to write it beside dashboard/.</p>';
@@ -108,6 +109,42 @@
       return dir * d;
     });
     return list;
+  }
+
+  // ---- value map: TVL against implied value, both log, one dot per row ----
+  function renderMap() {
+    var svg = document.getElementById('map');
+    if (!svg) return;
+    var NS = 'http://www.w3.org/2000/svg';
+    var W = 900, H = 170, L = 48, R = 10, T = 8, B = 22;
+    var xs = R.rows.map(function (r) { return Math.log10(Math.max(1, r.tvl_usd)); });
+    var ys = R.rows.map(function (r) { return Math.log10(Math.max(1, r.implied_value_usd)); });
+    var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs);
+    var y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+    var padX = (x1 - x0) * 0.04, padY = (y1 - y0) * 0.08;
+    x0 -= padX; x1 += padX; y0 -= padY; y1 += padY;
+    var px = function (v) { return L + ((v - x0) / (x1 - x0)) * (W - L - R); };
+    var py = function (v) { return H - B - ((v - y0) / (y1 - y0)) * (H - T - B); };
+    var el = function (name, attrs) {
+      var node = document.createElementNS(NS, name);
+      for (var k in attrs) node.setAttribute(k, attrs[k]);
+      return node;
+    };
+    var frag = document.createDocumentFragment();
+    for (var e = Math.ceil(x0); e <= Math.floor(x1); e++) {
+      frag.appendChild(el('line', { class: 'grid', x1: px(e), x2: px(e), y1: T, y2: H - B }));
+      var tx = el('text', { class: 'tick', x: px(e) + 3, y: H - 8 }); tx.textContent = usd(Math.pow(10, e)); frag.appendChild(tx);
+    }
+    for (var f = Math.ceil(y0); f <= Math.floor(y1); f++) {
+      frag.appendChild(el('line', { class: 'grid', x1: L, x2: W - R, y1: py(f), y2: py(f) }));
+      var ty = el('text', { class: 'tick', x: 4, y: py(f) + 3 }); ty.textContent = usd(Math.pow(10, f)); frag.appendChild(ty);
+    }
+    R.rows.forEach(function (r) {
+      var cls = 'dot' + (r.rank <= 10 ? ' top' : r.model.watchlist ? ' watch' : '');
+      frag.appendChild(el('circle', { class: cls, cx: px(Math.log10(Math.max(1, r.tvl_usd))), cy: py(Math.log10(Math.max(1, r.implied_value_usd))), r: r.rank <= 10 ? 3 : 2.2 }));
+    });
+    svg.textContent = '';
+    svg.appendChild(frag);
   }
 
   // ---- table ----
@@ -242,6 +279,7 @@
   $('foot').textContent =
     'Data: ' + R.source + '. Snapshot ' + R.as_of + '. Values are the entry’s own claim, computed from this snapshot alone, and not investment advice.';
 
+  renderMap();
   renderTable();
   renderDetail();
 
