@@ -79,9 +79,9 @@
         <code>implied = TVL × peer_multiple(category) × maturity(age) × momentum(7-day change)</code>
       </div>
       <ul class="notes">
-        <li><strong>peer multiple</strong> is the median market cap over TVL of the trading protocols in the same category, each ratio clamped to 0.01–10× so a legacy pool whose market cap is attributed elsewhere cannot set the category; the snapshot-wide median stands in when a category has fewer than three trading peers.</li>
-        <li><strong>maturity</strong> rises with the time a protocol has been tracked with no token: 0.55 at listing to 1.0 at four years.</li>
-        <li><strong>momentum</strong> is the seven-day TVL change, clamped to −50%…+150% and weighted 0.40.</li>
+        <li><strong>peer multiple</strong> is the median market cap over TVL of the trading protocols in the same category, each ratio clamped to 0.01–10× so a legacy pool whose market cap is attributed elsewhere cannot set the category. That median is then shrunk toward the snapshot-wide median in proportion to how few peers set it — <code>(n × category + 3 × market) / (n + 3)</code> — so a category with two trading peers moves most of the way to the market and one with forty barely moves, and the detail view prints <code>n=</code> beside the multiple it used.</li>
+        <li><strong>maturity</strong> rises with the time a protocol has been tracked with no token: 0.50 at listing to 1.0 at four years. A protocol whose listing date the snapshot does not carry takes the snapshot's median age and is labelled <em>not recorded</em>.</li>
+        <li><strong>momentum</strong> is the seven-day TVL change, clamped to −50%…+150% and weighted 0.50.</li>
         <li>“Records no token” is DefiLlama's record, not proof: a protocol may hold a token its record does not carry. Every value here is the entry's own claim, not advice and not a promise of a launch.</li>
       </ul>
       <h2>What already trades</h2>

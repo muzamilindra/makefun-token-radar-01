@@ -22,9 +22,12 @@ implied = TVL × peer_multiple(category) × maturity(age, no token) × momentum(
 
 - `peer_multiple` is the median market cap over TVL of the protocols in the same category that already
   trade, each ratio clamped to 0.01–10× so a legacy pool whose market cap is attributed elsewhere
-  cannot set the category. Fewer than three peers: the snapshot-wide median stands in.
-- `maturity` rises from 0.55 at listing to 1.0 after four years with no token.
-- `momentum` is the seven-day TVL change clamped to −50%…+150%, weighted 0.40.
+  cannot set the category. That median is shrunk toward the snapshot-wide median by peer count,
+  `(n × category + 3 × market) / (n + 3)`, so a thin category borrows the market's number instead of
+  inheriting it whole; the page prints `n=` beside every multiple it uses.
+- `maturity` rises from 0.50 at listing to 1.0 after four years with no token; a protocol with no
+  listing date in the snapshot takes the snapshot's median age and is labelled *not recorded*.
+- `momentum` is the seven-day TVL change clamped to −50%…+150%, weighted 0.50.
 
 The board covers the house watchlist (a floor, never a ceiling) and every other launch candidate the
 snapshot holds: exchanges, bridges and wrapped or staked products of a live token are set aside, and
@@ -34,7 +37,7 @@ the protocols that already trade are shown separately with the multiple the boar
 
 ```sh
 mkdir -p out
-MAKEFUN_OUTPUT_DIR=out node main.ts --input input/snapshot.json
+MAKEFUN_OUTPUT_DIR=out node main.ts --input ../input/snapshot.json   # a file, or a directory holding snapshot.json
 ```
 
 Node 22.18+; standard library only. The page is static: open `out/dashboard/index.html` with

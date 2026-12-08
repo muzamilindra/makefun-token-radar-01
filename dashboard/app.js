@@ -56,7 +56,7 @@
 
   var medianPeer = R.stats.median_multiple;
   $('strip').innerHTML =
-    '<div class="stat"><b>' + R.stats.pretoken + '</b><span>protocols with no token recorded</span></div>' +
+    '<div class="stat"><b>' + R.stats.board_rows + '</b><span>ranked, of ' + R.stats.pretoken_records + ' protocols that record no token</span></div>' +
     '<div class="stat"><b>' + R.stats.watchlist + '</b><span>on the watchlist, all covered</span></div>' +
     '<div class="stat"><b>' + usd(R.stats.top_value) + '</b><span>highest implied value</span></div>' +
     '<div class="stat"><b>' + medianPeer.toFixed(2) + '×</b><span>market-wide market cap / TVL</span></div>';
@@ -114,16 +114,19 @@
   function renderMap() {
     var svg = document.getElementById('map');
     if (!svg) return;
-    var NS = 'http://www.w3.org/2000/svg';
-    var W = 900, H = 170, L = 48, R = 10, T = 8, B = 22;
+    // The namespace comes from the page's own <svg>, so no URL literal lives in this file.
+    var NS = svg.namespaceURI;
+    if (!NS) return;
+    // Padding names are their own: a local `var R` here would shadow the payload (window.RADAR).
+    var W = 900, H = 170, padL = 48, padR = 10, padT = 8, padB = 22;
     var xs = R.rows.map(function (r) { return Math.log10(Math.max(1, r.tvl_usd)); });
     var ys = R.rows.map(function (r) { return Math.log10(Math.max(1, r.implied_value_usd)); });
     var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs);
     var y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
     var padX = (x1 - x0) * 0.04, padY = (y1 - y0) * 0.08;
     x0 -= padX; x1 += padX; y0 -= padY; y1 += padY;
-    var px = function (v) { return L + ((v - x0) / (x1 - x0)) * (W - L - R); };
-    var py = function (v) { return H - B - ((v - y0) / (y1 - y0)) * (H - T - B); };
+    var px = function (v) { return padL + ((v - x0) / (x1 - x0)) * (W - padL - padR); };
+    var py = function (v) { return H - padB - ((v - y0) / (y1 - y0)) * (H - padT - padB); };
     var el = function (name, attrs) {
       var node = document.createElementNS(NS, name);
       for (var k in attrs) node.setAttribute(k, attrs[k]);
@@ -131,11 +134,11 @@
     };
     var frag = document.createDocumentFragment();
     for (var e = Math.ceil(x0); e <= Math.floor(x1); e++) {
-      frag.appendChild(el('line', { class: 'grid', x1: px(e), x2: px(e), y1: T, y2: H - B }));
+      frag.appendChild(el('line', { class: 'grid', x1: px(e), x2: px(e), y1: padT, y2: H - padB }));
       var tx = el('text', { class: 'tick', x: px(e) + 3, y: H - 8 }); tx.textContent = usd(Math.pow(10, e)); frag.appendChild(tx);
     }
     for (var f = Math.ceil(y0); f <= Math.floor(y1); f++) {
-      frag.appendChild(el('line', { class: 'grid', x1: L, x2: W - R, y1: py(f), y2: py(f) }));
+      frag.appendChild(el('line', { class: 'grid', x1: padL, x2: W - padR, y1: py(f), y2: py(f) }));
       var ty = el('text', { class: 'tick', x: 4, y: py(f) + 3 }); ty.textContent = usd(Math.pow(10, f)); frag.appendChild(ty);
     }
     R.rows.forEach(function (r) {
@@ -202,11 +205,10 @@
     var r = find(state.slug) || R.rows[0];
     if (!r) { $('detail').innerHTML = '<p class="hint">No protocol selected.</p>'; return; }
     var peerLine = r.model.peers > 0
-      ? r.model.peers + ' trading ' + (r.category || 'protocol') + ' peers'
-      : 'the snapshot-wide ratio (too few trading peers in this category)';
-    var steps = r.farm_steps.map(function (step, i) {
-      var cost = Array.isArray(r.farm_costs) && r.farm_costs[i] ? r.farm_costs[i] : null;
-      return '<li>' + esc(step) + (cost ? '<span class="costs">' + esc(cost) + '</span>' : '') + '</li>';
+      ? 'median of ' + r.model.peers + ' trading ' + (r.category || 'protocol') + ' peers at ' + r.model.peer_ratio.toFixed(2) + '×, shrunk toward the snapshot median'
+      : 'no trading peers in this category, so the snapshot-wide ratio stands in';
+    var steps = r.farm_steps.map(function (step) {
+      return '<li>' + esc(step).replace(/\b(Cost|Time):/g, '<b>$1:</b>') + '</li>';
     }).join('');
     $('detail').innerHTML =
       '<p class="eyebrow">rank ' + r.rank + ' of ' + R.rows.length + (r.model.watchlist ? ' · watchlist' : '') + '</p>' +
@@ -218,12 +220,12 @@
       '<div><dt>Implied value</dt><dd class="value">' + usd(r.implied_value_usd) + '</dd></div>' +
       '<div><dt>TVL</dt><dd>' + usd(r.tvl_usd) + '</dd></div>' +
       '<div><dt>7-day TVL</dt><dd>' + pct(r.change_7d) + '</dd></div>' +
-      '<div><dt>No token for</dt><dd>' + age(r.age_days) + '</dd></div>' +
+      '<div><dt>No token for</dt><dd>' + (r.model.age_known ? age(r.age_days) : 'not recorded') + '</dd></div>' +
       '</dl>' +
       '<div class="breakdown">' +
       'TVL <b>' + usd(r.tvl_usd) + '</b><br>' +
       '× peer multiple <b>' + r.model.peer_multiple.toFixed(2) + '×</b> (' + esc(peerLine) + ')<br>' +
-      '× maturity <b>' + r.model.maturity.toFixed(2) + '</b> (age ' + Math.round(r.age_days) + ' days)<br>' +
+      '× maturity <b>' + r.model.maturity.toFixed(2) + '</b> (' + (r.model.age_known ? 'age ' + Math.round(r.age_days) + ' days' : 'listing date not recorded') + ')<br>' +
       '× momentum <b>' + r.model.momentum.toFixed(2) + '</b> (7-day ' + (r.change_7d === null ? 'unreported' : r.change_7d.toFixed(1) + '%') + ')<br>' +
       '= <b>' + usd(r.implied_value_usd) + '</b> implied'
       + '</div>' +
@@ -266,10 +268,12 @@
   // ---- method + peers ----
   var c = R.constants;
   $('method-line').textContent =
-    'Each row multiplies the protocol’s own TVL by the multiple its category peers already trade at, ' +
-    'then by a maturity factor (0.55 at listing to 1.0 at ' + Math.round(c.maturity_span_days / 365) + ' years with no token) ' +
+    'Each row multiplies the protocol’s own TVL by the multiple its category peers already trade at — ' +
+    'the category median, pulled toward the snapshot median by how many trading peers it has (k=' + c.peer_shrink_k + '), ' +
+    'then by a maturity factor (' + c.maturity_floor.toFixed(2) + ' at listing to 1.0 at ' + Math.round(c.maturity_span_days / 365) + ' years with no token) ' +
     'and a momentum factor from the seven-day change, clamped to ' + c.growth_floor + '%…+' + c.growth_cap + '% and weighted ' + c.momentum_weight + '. ' +
-    'The watchlist of ' + R.stats.watchlist + ' protocols is a floor, never a ceiling: the board ranks all ' + R.stats.pretoken + ' protocols that record no token.';
+    'The board ranks ' + R.stats.board_rows + ' of the ' + R.stats.pretoken_records + ' protocols that record no token, covers the watchlist of ' + R.stats.watchlist + ' as a floor, ' +
+    'and ' + R.stats.rank_vs_tvl + ' of its ' + R.stats.board_rows + ' ranks sit more than ten places from where a plain TVL ranking would put them.';
 
   $('peers').innerHTML = R.live.slice(0, 24).map(function (p) {
     return '<span class="peer"><b>' + esc(p.name) + '</b><span>' + p.multiple.toFixed(2) + '×</span>' + usd(p.mcap_usd) + ' mcap</span>';
